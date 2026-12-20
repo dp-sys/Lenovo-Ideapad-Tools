@@ -35,7 +35,8 @@ driver. Rapid Charge is disabled while Conservation mode is active.
 
 The app refreshes the hardware state when its menu opens and after Windows
 resumes; it does not poll while idle. It recreates the tray icon when Explorer
-restarts. It does not configure automatic startup.
+restarts. It uses the version-4 tray callback format and explicitly enables
+the standard hover tooltip. It does not configure automatic startup.
 
 ## Local verification checklist
 

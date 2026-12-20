@@ -442,7 +442,7 @@ bool AddTrayIcon() {
     data.cbSize = sizeof(data);
     data.hWnd = g_window;
     data.uID = kTrayId;
-    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     data.uCallbackMessage = kTrayMessage;
     data.hIcon = g_icons[ModeIndex(g_mode)];
     UpdateTooltip();
@@ -465,7 +465,7 @@ void UpdateTrayIcon() {
     data.cbSize = sizeof(data);
     data.hWnd = g_window;
     data.uID = kTrayId;
-    data.uFlags = NIF_ICON | NIF_TIP;
+    data.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     data.hIcon = g_icons[ModeIndex(g_mode)];
     UpdateTooltip();
     lstrcpynW(data.szTip, g_tooltip, static_cast<int>(sizeof(data.szTip) / sizeof(data.szTip[0])));
@@ -612,9 +612,15 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         return 0;
     }
     case kTrayMessage:
-        if (lParam == WM_RBUTTONUP || lParam == WM_CONTEXTMENU ||
-            lParam == WM_LBUTTONUP || lParam == NIN_SELECT) {
+        switch (LOWORD(lParam)) {
+        case WM_RBUTTONUP:
+        case WM_CONTEXTMENU:
+        case WM_LBUTTONUP:
+        case NIN_SELECT:
             ShowTrayMenu();
+            break;
+        default:
+            break;
         }
         return 0;
     case WM_COMMAND:
