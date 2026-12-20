@@ -27,8 +27,17 @@ matches Lenovo Vantage, and stop using the app if they disagree.
 - Rapid charging is disabled while Conservation mode is on.
 - Remembers your last selected mode and reapplies it when the app starts.
 - **Start on boot** adds or removes a startup entry for your Windows account.
-- Lightweight, with no background polling. Recreates its tray icon if Explorer
-  restarts.
+- Recreates its tray icon if Explorer restarts.
+
+## Low resource use
+
+Designed to stay in the system tray 24/7 with a small memory footprint. It uses
+native C++ and Windows APIs, has no heavy runtime, and does not poll the battery
+or run a periodic timer. While idle it waits for Windows messages, so CPU usage
+is typically **0% in Task Manager** (a brief CPU wake-up can occur when you open
+the menu, change a mode, or Windows resumes). Actual RAM and CPU readings vary
+with Windows and the way Task Manager measures them; a specific memory amount
+is not guaranteed.
 
 ## Install and use
 
