@@ -2,6 +2,11 @@
 
 A small Windows tray app for switching your Lenovo laptop's charging mode.
 
+## Download
+
+[Download LenovoPowerTools.exe](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases/latest/download/LenovoPowerTools.exe)
+from the latest release, or [view all releases](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases).
+
 ![Lenovo Power Tools tray menu](assets/lenovo-power-tools-tray.png)
 
 ## Laptop compatibility
