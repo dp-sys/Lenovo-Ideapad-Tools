@@ -1,55 +1,45 @@
-# Lenovo IdeaPad Charging Tray
+# Lenovo Power Tools
 
-A small native Win32 tray utility for selecting Normal, Rapid Charge, and
-Conservation modes through Lenovo's `\\.\EnergyDrv` device.
+A small Windows tray app for switching your Lenovo laptop's charging mode.
 
-## Important hardware warning
+![Lenovo Power Tools tray menu](assets/lenovo-power-tools-tray.png)
 
-The Lenovo EnergyDrv IOCTL (`0x831020F8`) and command values used here are
-reverse-engineered community findings, not a Lenovo-published interface. Their
-behavior is not confirmed for every IdeaPad model or firmware. The app first
-reads and decodes the device state. It will not issue charging-mode commands
-unless the driver responds with a recognized state. Compare the reported state
-with Lenovo Vantage on this exact laptop before relying on mode changes.
-The 82K101B6IN has not been verified by the cited community implementations.
-The IOCTL and transition sequence follow public implementations such as
-[LenovoController's BatteryFeature](https://github.com/csvancea/LenovoController/blob/master/source/Features/BatteryFeature.cs);
-that is evidence of prior use, not a guarantee of compatibility with this
-model.
+## Laptop compatibility
 
-The app does not request administrator privileges. If Windows denies access to
-the driver, it reports the Win32 error rather than trying to elevate itself.
+- **Tested on:** Lenovo IdeaPad Gaming 3 15IHU6, machine type 82K1, model
+  82K101B6IN.
+- **Other Lenovo laptops:** not yet verified. The laptop must have a compatible
+  Lenovo charging-control driver. Support can vary by model and firmware.
+- **Windows:** 64-bit Windows 10 or 11.
 
-## Build
+This app uses an undocumented Lenovo interface. Check that the mode shown here
+matches Lenovo Vantage, and stop using the app if they disagree.
 
-Install Visual Studio Build Tools with the **Desktop development with C++**
-workload, then run `build.bat` from an **x64 Native Tools Command Prompt**.
-The output is `LenovoIdeaPadChargingTray.exe`.
+## Features
 
-## Use
+- Choose **Normal charging**, **Rapid charging**, or **Conservation mode** from
+  the tray icon's right-click menu.
+- Rapid charging is disabled while Conservation mode is on.
+- Remembers your last selected mode and reapplies it when the app starts.
+- **Start on boot** adds or removes a startup entry for your Windows account.
+- Lightweight, with no background polling. Recreates its tray icon if Explorer
+  restarts.
 
-Start the executable. Right-click its tray icon to select a mode or exit. The
-selected mode is saved under the current user's registry settings and reapplied
-once on the next launch, but only after a valid state has been read from the
-driver. Rapid Charge is disabled while Conservation mode is active.
+## Install and use
 
-The app refreshes the hardware state when its menu opens and after Windows
-resumes; it does not poll while idle. It recreates the tray icon when Explorer
-restarts. It uses the version-4 tray callback format and explicitly enables
-the standard hover tooltip. It does not configure automatic startup.
+1. Copy `LenovoPowerTools.exe` to a permanent folder, for example
+   `C:\Program Files\Lenovo Power Tools`. Windows may ask for permission to
+   copy files into Program Files. Keeping the app there helps avoid deleting it
+   accidentally.
+2. Run `LenovoPowerTools.exe`. Find its battery icon in the taskbar corner; if
+   it is hidden, select the **^** arrow.
+3. Right-click the icon and choose a charging mode.
+4. To start the app automatically when you sign in, check **Start on boot** in
+   the menu. Uncheck it to turn this off. This setting is per Windows account
+   and does not require administrator rights.
 
-## Local verification checklist
-
-1. Start the app and check that its tray tooltip reports the same mode as
-   Lenovo Vantage. If the driver is unavailable or the state is unrecognized,
-   the mode controls remain disabled.
-2. Test Normal to Rapid Charge and back, confirming each resulting state in Lenovo
-   Vantage.
-3. Switch from Rapid Charge to Conservation. Confirm Conservation is active
-   and Rapid Charge is disabled in the tray menu.
-4. Switch from Conservation to Normal, then to Rapid Charge.
-5. Restart the app and verify that it restores the last successfully selected
-   mode.
-
-The battery protocol is undocumented; stop testing if the app and Lenovo
-Vantage disagree. No firmware or driver is installed or modified by this app.
+If you move the app after enabling startup, uncheck and recheck **Start on boot**
+from its new location so Windows starts the correct copy. Turn it off before
+removing the app. Running the app does not require administrator rights.
+Lenovo's charging-control driver must be installed for charging modes to be
+available.

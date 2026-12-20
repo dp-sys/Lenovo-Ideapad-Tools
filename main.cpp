@@ -11,6 +11,8 @@ constexpr wchar_t kWindowClass[] = L"LenovoIdeaPadChargingTrayWindow";
 constexpr wchar_t kMutexName[] = L"Local\\LenovoIdeaPadChargingTray";
 constexpr wchar_t kRegistryPath[] = L"Software\\LenovoIdeaPadChargingTray";
 constexpr wchar_t kRegistryValue[] = L"LastMode";
+constexpr wchar_t kStartupKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr wchar_t kStartupValue[] = L"LenovoIdeaPadChargingTray";
 constexpr wchar_t kEnergyDevice[] = L"\\\\.\\EnergyDrv";
 constexpr DWORD kChargeIoctl = 0x831020F8;
 constexpr DWORD kReadCommand = 0xFF;
@@ -21,6 +23,7 @@ constexpr UINT kNormalCommand = 1001;
 constexpr UINT kRapidCommand = 1002;
 constexpr UINT kConservationCommand = 1003;
 constexpr UINT kExitCommand = 1004;
+constexpr UINT kStartupCommand = 1005;
 constexpr int kIconSize = 16;
 
 enum class ChargeMode : DWORD {
@@ -60,10 +63,12 @@ UINT g_taskbarCreatedMessage = 0;
 ChargeMode g_mode = ChargeMode::Unknown;
 DWORD g_lastError = ERROR_SUCCESS;
 DWORD g_preferenceError = ERROR_SUCCESS;
+DWORD g_startupError = ERROR_SUCCESS;
 DWORD g_nextOperationId = 0;
 DWORD g_currentOperationId = 0;
 bool g_trayAdded = false;
 bool g_operationPending = false;
+bool g_startupEnabled = false;
 WorkKind g_pendingKind = WorkKind::Refresh;
 WorkResult g_workerResult{};
 HICON g_icons[4]{};
@@ -241,6 +246,98 @@ DWORD SaveMode(ChargeMode mode) {
         static_cast<DWORD>((lstrlenW(value) + 1) * sizeof(wchar_t)));
     RegCloseKey(key);
     return static_cast<DWORD>(status);
+}
+
+DWORD ReadStartupEnabled(bool& enabled) {
+    enabled = false;
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(
+        HKEY_CURRENT_USER, kStartupKey, 0, KEY_QUERY_VALUE, &key);
+    if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
+    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+
+    DWORD type = 0;
+    DWORD size = 0;
+    status = RegQueryValueExW(key, kStartupValue, nullptr, &type, nullptr, &size);
+    RegCloseKey(key);
+    if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
+    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+
+    enabled = true;
+    return ERROR_SUCCESS;
+}
+
+void RefreshStartupState() {
+    bool enabled = false;
+    g_startupError = ReadStartupEnabled(enabled);
+    if (g_startupError == ERROR_SUCCESS) {
+        g_startupEnabled = enabled;
+    }
+}
+
+DWORD SetStartupEnabled(bool enabled) {
+    if (!enabled) {
+        HKEY key = nullptr;
+        LONG status = RegOpenKeyExW(
+            HKEY_CURRENT_USER, kStartupKey, 0, KEY_SET_VALUE, &key);
+        if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
+        if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+
+        status = RegDeleteValueW(key, kStartupValue);
+        RegCloseKey(key);
+        return status == ERROR_FILE_NOT_FOUND
+            ? ERROR_SUCCESS
+            : static_cast<DWORD>(status);
+    }
+
+    wchar_t executable[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(
+        nullptr, executable, static_cast<DWORD>(sizeof(executable) / sizeof(executable[0])));
+    if (length == 0) return GetLastError();
+    if (length >= sizeof(executable) / sizeof(executable[0])) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+
+    wchar_t commandLine[MAX_PATH + 3]{};
+    if (length + 3 > sizeof(commandLine) / sizeof(commandLine[0])) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    commandLine[0] = L'"';
+    CopyMemory(commandLine + 1, executable, length * sizeof(wchar_t));
+    commandLine[length + 1] = L'"';
+    commandLine[length + 2] = L'\0';
+
+    HKEY key = nullptr;
+    LONG status = RegCreateKeyExW(
+        HKEY_CURRENT_USER,
+        kStartupKey,
+        0,
+        nullptr,
+        REG_OPTION_NON_VOLATILE,
+        KEY_SET_VALUE,
+        nullptr,
+        &key,
+        nullptr);
+    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+
+    status = RegSetValueExW(
+        key,
+        kStartupValue,
+        0,
+        REG_SZ,
+        reinterpret_cast<const BYTE*>(commandLine),
+        static_cast<DWORD>((length + 3) * sizeof(wchar_t)));
+    RegCloseKey(key);
+    return static_cast<DWORD>(status);
+}
+
+void ShowStartupError(DWORD error) {
+    wchar_t message[160]{};
+    wsprintfW(
+        message,
+        L"Could not update the Start on boot setting (Win32 error %lu).",
+        error);
+    MessageBoxW(g_window, message, L"Lenovo Charging", MB_OK | MB_ICONERROR);
 }
 
 bool ApplyMode(EnergyDevice& device, ChargeMode current, ChargeMode target,
@@ -524,6 +621,17 @@ void UpdateMenuState(HMENU menu) {
         CheckMenuRadioItem(
             menu, kNormalCommand, kConservationCommand, checkedCommand, MF_BYCOMMAND);
     }
+
+    MENUITEMINFOW startupItem{};
+    startupItem.cbSize = sizeof(startupItem);
+    startupItem.fMask = MIIM_STRING | MIIM_STATE;
+    wchar_t startupLabel[] = L"Start on boot";
+    wchar_t unavailableLabel[] = L"Start on boot (status unavailable)";
+    startupItem.dwTypeData = g_startupError == ERROR_SUCCESS
+        ? startupLabel
+        : unavailableLabel;
+    startupItem.fState = g_startupEnabled ? MFS_CHECKED : MFS_UNCHECKED;
+    SetMenuItemInfoW(menu, kStartupCommand, FALSE, &startupItem);
 }
 
 void FinishWorker();
@@ -557,6 +665,7 @@ void ShowTrayMenu() {
         }
         UpdateTrayIcon();
     }
+    RefreshStartupState();
 
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) {
@@ -571,6 +680,7 @@ void ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING, kRapidCommand, L"Rapid charging");
     AppendMenuW(menu, MF_STRING, kConservationCommand, L"Conservation mode");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kStartupCommand, L"Start on boot");
     AppendMenuW(menu, MF_STRING, kExitCommand, L"Exit");
 
     g_activeMenu = menu;
@@ -650,6 +760,28 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         case kExitCommand:
             PostMessageW(window, WM_CLOSE, 0, 0);
             return 0;
+        case kStartupCommand: {
+            RefreshStartupState();
+            if (g_startupError != ERROR_SUCCESS) {
+                ShowStartupError(g_startupError);
+            } else {
+                const bool requested = !g_startupEnabled;
+                g_startupError = SetStartupEnabled(requested);
+                if (g_startupError == ERROR_SUCCESS) {
+                    RefreshStartupState();
+                    if (g_startupError == ERROR_SUCCESS &&
+                        g_startupEnabled != requested) {
+                        g_startupError = ERROR_WRITE_FAULT;
+                    }
+                }
+                if (g_startupError != ERROR_SUCCESS) {
+                    ShowStartupError(g_startupError);
+                }
+            }
+            UpdateMenuState(g_activeMenu);
+            UpdateTrayIcon();
+            return 0;
+        }
         default:
             break;
         }
