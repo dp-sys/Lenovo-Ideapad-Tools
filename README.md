@@ -43,6 +43,8 @@ the menu, change a mode, or Windows resumes). Actual RAM and CPU readings vary
 with Windows and the way Task Manager measures them; a specific memory amount
 is not guaranteed.
 
+![Task Manager showing LenovoPowerTools.exe at 0% CPU and 1.1 MB memory in this snapshot](assets/resource-usage-task-manager.png)
+
 ## Install and use
 
 1. Copy `LenovoPowerTools.exe` to a permanent folder, for example
