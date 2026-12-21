@@ -943,11 +943,11 @@ void UpdateMenuState(HMENU menu) {
             static_cast<int>(sizeof(g_menuStatus) / sizeof(g_menuStatus[0])));
     }
 
-    MENUITEMINFOW statusItem{};
-    statusItem.cbSize = sizeof(statusItem);
-    statusItem.fMask = MIIM_STRING;
-    statusItem.dwTypeData = g_menuStatus;
-    SetMenuItemInfoW(menu, 0, FALSE, &statusItem);
+    // MENUITEMINFOW statusItem{};
+    // statusItem.cbSize = sizeof(statusItem);
+    // statusItem.fMask = MIIM_STRING;
+    // statusItem.dwTypeData = g_menuStatus;
+    // SetMenuItemInfoW(menu, 0, FALSE, &statusItem);
 
     wchar_t thermalStatus[128]{};
     if (g_operationPending && g_pendingKind == WorkKind::SetThermalMode) {
@@ -975,11 +975,11 @@ void UpdateMenuState(HMENU menu) {
     } else {
         lstrcpynW(thermalStatus, ThermalModeName(g_thermalMode), 128);
     }
-    MENUITEMINFOW thermalStatusItem{};
-    thermalStatusItem.cbSize = sizeof(thermalStatusItem);
-    thermalStatusItem.fMask = MIIM_STRING;
-    thermalStatusItem.dwTypeData = thermalStatus;
-    SetMenuItemInfoW(menu, 6, TRUE, &thermalStatusItem);
+    // MENUITEMINFOW thermalStatusItem{};
+    // thermalStatusItem.cbSize = sizeof(thermalStatusItem);
+    // thermalStatusItem.fMask = MIIM_STRING;
+    // thermalStatusItem.dwTypeData = thermalStatus;
+    // SetMenuItemInfoW(menu, 6, TRUE, &thermalStatusItem);
 
     const bool enabled = !g_operationPending && g_mode != ChargeMode::Unknown;
     EnableMenuItem(menu, kNormalCommand, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
@@ -1073,13 +1073,13 @@ void ShowTrayMenu() {
         return;
     }
 
-    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, L"");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    // AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, L"");
+    // AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kNormalCommand, L"Normal charging");
     AppendMenuW(menu, MF_STRING, kRapidCommand, L"Rapid charging");
     AppendMenuW(menu, MF_STRING, kConservationCommand, L"Conservation mode");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, L"Thermal mode unavailable");
+    // AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, L"Thermal mode unavailable");
     AppendMenuW(menu, MF_STRING, kQuietCommand, L"Quiet mode");
     AppendMenuW(menu, MF_STRING, kBalanceCommand, L"Balance mode");
     AppendMenuW(menu, MF_STRING, kPerformanceCommand, L"Performance mode");
