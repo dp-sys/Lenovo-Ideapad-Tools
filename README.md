@@ -4,7 +4,7 @@ A small Windows tray app for switching your Lenovo laptop's charging and thermal
 
 ## Download
 
-[Download LenovoPowerTools_v1.2.exe](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases/download/1.3/LenovoPowerTools.v1.3.exe)
+[Download LenovoPowerTools_v1.3.exe](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases/download/1.3/LenovoPowerTools.v1.3.exe)
 from the latest release, or [view all releases](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases).
 
 ![Lenovo Power Tools tray menu showing charging and thermal modes](assets/lenovo-power-tools-tray.png)
