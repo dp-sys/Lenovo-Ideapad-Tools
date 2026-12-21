@@ -4,7 +4,7 @@ A small Windows tray app for switching your Lenovo laptop's charging and thermal
 
 ## Download
 
-[Download LenovoPowerTools_v1.2.exe](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases/download/1.2/LenovoPowerTools.v1.2.exe)
+[Download LenovoPowerTools_v1.2.exe](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases/download/1.3/LenovoPowerTools.v1.3.exe)
 from the latest release, or [view all releases](https://github.com/dp-sys/Lenovo-Ideapad-Tools/releases).
 
 ![Lenovo Power Tools tray menu showing charging and thermal modes](assets/lenovo-power-tools-tray.png)
@@ -54,9 +54,9 @@ is not guaranteed.
 3. Right-click the icon and choose a charging mode or thermal mode (**Quiet**,
    **Balance**, or **Performance**).
 4. To start the app automatically when you sign in, check **Start on boot** in
-   the menu. Windows will show a UAC prompt when the app starts at sign-in;
-   the app will not start if you decline it. Uncheck **Start on boot** to turn
-   this off.
+   the menu. This registers a Task Scheduler logon task with highest
+   privileges so the app starts automatically at sign-in without a UAC prompt.
+   Uncheck **Start on boot** to turn this off.
 
 If you move the app after enabling startup, uncheck and recheck **Start on boot**
 from its new location so Windows starts the correct copy. Turn it off before

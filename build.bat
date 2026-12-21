@@ -21,7 +21,7 @@ if errorlevel 1 exit /b %errorlevel%
 
 cl.exe /nologo /std:c++17 /O1 /MT /W4 /DUNICODE /D_UNICODE main.cpp app.res ^
     /link /OUT:"%OUTPUT%" /SUBSYSTEM:WINDOWS /MANIFEST:NO /OPT:REF /OPT:ICF ^
-    shell32.lib user32.lib gdi32.lib advapi32.lib ole32.lib oleaut32.lib wbemuuid.lib
+    shell32.lib user32.lib gdi32.lib advapi32.lib ole32.lib oleaut32.lib wbemuuid.lib taskschd.lib
 if errorlevel 1 exit /b %errorlevel%
 
 del /q app.res main.obj >nul 2>nul

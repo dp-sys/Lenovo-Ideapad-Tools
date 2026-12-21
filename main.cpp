@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <wbemidl.h>
+#include <taskschd.h>
 #include <new>
 
 namespace {
@@ -543,22 +544,104 @@ DWORD SaveMode(ChargeMode mode) {
     return static_cast<DWORD>(status);
 }
 
+DWORD HresultToWin32(HRESULT hr) {
+    if (HRESULT_FACILITY(hr) == FACILITY_WIN32) {
+        const DWORD code = HRESULT_CODE(hr);
+        return code == ERROR_SUCCESS ? ERROR_GEN_FAILURE : code;
+    }
+    return ERROR_GEN_FAILURE;
+}
+
+class TaskSchedulerSession {
+public:
+    bool Open(DWORD& error) {
+        const HRESULT initHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (initHr == S_OK || initHr == S_FALSE) {
+            initialized_ = true;
+        } else if (initHr != RPC_E_CHANGED_MODE) {
+            error = HresultToWin32(initHr);
+            return false;
+        }
+
+        HRESULT hr = CoCreateInstance(
+            CLSID_TaskScheduler,
+            nullptr,
+            CLSCTX_INPROC_SERVER,
+            IID_ITaskService,
+            reinterpret_cast<void**>(&service_));
+        if (FAILED(hr) || service_ == nullptr) {
+            error = HresultToWin32(hr);
+            return false;
+        }
+
+        VARIANT empty;
+        VariantInit(&empty);
+        hr = service_->Connect(empty, empty, empty, empty);
+        if (FAILED(hr)) {
+            error = HresultToWin32(hr);
+            return false;
+        }
+
+        BSTR rootPath = SysAllocString(L"\\");
+        hr = service_->GetFolder(rootPath, &rootFolder_);
+        SysFreeString(rootPath);
+        if (FAILED(hr) || rootFolder_ == nullptr) {
+            error = HresultToWin32(hr);
+            return false;
+        }
+        return true;
+    }
+
+    ~TaskSchedulerSession() {
+        if (rootFolder_ != nullptr) rootFolder_->Release();
+        if (service_ != nullptr) service_->Release();
+        if (initialized_) CoUninitialize();
+    }
+
+    ITaskService* Service() const { return service_; }
+    ITaskFolder* RootFolder() const { return rootFolder_; }
+
+private:
+    ITaskService* service_ = nullptr;
+    ITaskFolder* rootFolder_ = nullptr;
+    bool initialized_ = false;
+};
+
+void RemoveLegacyRunStartupEntry() {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kStartupKey, 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
+        RegDeleteValueW(key, kStartupValue);
+        RegCloseKey(key);
+    }
+}
+
 DWORD ReadStartupEnabled(bool& enabled) {
     enabled = false;
-    HKEY key = nullptr;
-    LONG status = RegOpenKeyExW(
-        HKEY_CURRENT_USER, kStartupKey, 0, KEY_QUERY_VALUE, &key);
-    if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
-    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+    DWORD error = ERROR_SUCCESS;
+    TaskSchedulerSession scheduler;
+    if (!scheduler.Open(error)) return error;
 
-    DWORD type = 0;
-    DWORD size = 0;
-    status = RegQueryValueExW(key, kStartupValue, nullptr, &type, nullptr, &size);
-    RegCloseKey(key);
-    if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
-    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+    BSTR taskName = SysAllocString(kStartupValue);
+    IRegisteredTask* task = nullptr;
+    const HRESULT hr = scheduler.RootFolder()->GetTask(taskName, &task);
+    SysFreeString(taskName);
 
-    enabled = true;
+    if (hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) ||
+        hr == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)) {
+        return ERROR_SUCCESS;
+    }
+    if (FAILED(hr) || task == nullptr) {
+        return HresultToWin32(hr);
+    }
+
+    VARIANT_BOOL taskEnabled = VARIANT_FALSE;
+    const HRESULT enabledHr = task->get_Enabled(&taskEnabled);
+    task->Release();
+    if (FAILED(enabledHr)) {
+        return HresultToWin32(enabledHr);
+    }
+
+    enabled = (taskEnabled == VARIANT_TRUE);
     return ERROR_SUCCESS;
 }
 
@@ -571,59 +654,137 @@ void RefreshStartupState() {
 }
 
 DWORD SetStartupEnabled(bool enabled) {
-    if (!enabled) {
-        HKEY key = nullptr;
-        LONG status = RegOpenKeyExW(
-            HKEY_CURRENT_USER, kStartupKey, 0, KEY_SET_VALUE, &key);
-        if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
-        if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+    RemoveLegacyRunStartupEntry();
 
-        status = RegDeleteValueW(key, kStartupValue);
-        RegCloseKey(key);
-        return status == ERROR_FILE_NOT_FOUND
-            ? ERROR_SUCCESS
-            : static_cast<DWORD>(status);
+    DWORD error = ERROR_SUCCESS;
+    TaskSchedulerSession scheduler;
+    if (!scheduler.Open(error)) return error;
+
+    BSTR taskName = SysAllocString(kStartupValue);
+    if (!enabled) {
+        const HRESULT hr = scheduler.RootFolder()->DeleteTask(taskName, 0);
+        SysFreeString(taskName);
+        if (hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) ||
+            hr == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)) {
+            return ERROR_SUCCESS;
+        }
+        return FAILED(hr) ? HresultToWin32(hr) : ERROR_SUCCESS;
     }
 
     wchar_t executable[MAX_PATH]{};
     const DWORD length = GetModuleFileNameW(
         nullptr, executable, static_cast<DWORD>(sizeof(executable) / sizeof(executable[0])));
-    if (length == 0) return GetLastError();
+    if (length == 0) {
+        SysFreeString(taskName);
+        return GetLastError();
+    }
     if (length >= sizeof(executable) / sizeof(executable[0])) {
+        SysFreeString(taskName);
         return ERROR_BUFFER_OVERFLOW;
     }
 
-    wchar_t commandLine[MAX_PATH + 3]{};
-    if (length + 3 > sizeof(commandLine) / sizeof(commandLine[0])) {
-        return ERROR_BUFFER_OVERFLOW;
+    ITaskDefinition* taskDef = nullptr;
+    HRESULT hr = scheduler.Service()->NewTask(0, &taskDef);
+    if (FAILED(hr) || taskDef == nullptr) {
+        SysFreeString(taskName);
+        return HresultToWin32(hr);
     }
-    commandLine[0] = L'"';
-    CopyMemory(commandLine + 1, executable, length * sizeof(wchar_t));
-    commandLine[length + 1] = L'"';
-    commandLine[length + 2] = L'\0';
 
-    HKEY key = nullptr;
-    LONG status = RegCreateKeyExW(
-        HKEY_CURRENT_USER,
-        kStartupKey,
-        0,
-        nullptr,
-        REG_OPTION_NON_VOLATILE,
-        KEY_SET_VALUE,
-        nullptr,
-        &key,
-        nullptr);
-    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+    IPrincipal* principal = nullptr;
+    if (SUCCEEDED(taskDef->get_Principal(&principal)) && principal != nullptr) {
+        principal->put_LogonType(TASK_LOGON_INTERACTIVE_TOKEN);
+        principal->put_RunLevel(TASK_RUNLEVEL_HIGHEST);
+        principal->Release();
+    }
 
-    status = RegSetValueExW(
-        key,
-        kStartupValue,
-        0,
-        REG_SZ,
-        reinterpret_cast<const BYTE*>(commandLine),
-        static_cast<DWORD>((length + 3) * sizeof(wchar_t)));
-    RegCloseKey(key);
-    return static_cast<DWORD>(status);
+    ITaskSettings* settings = nullptr;
+    if (SUCCEEDED(taskDef->get_Settings(&settings)) && settings != nullptr) {
+        settings->put_DisallowStartIfOnBatteries(VARIANT_FALSE);
+        settings->put_StopIfGoingOnBatteries(VARIANT_FALSE);
+        settings->put_AllowDemandStart(VARIANT_TRUE);
+        settings->put_StartWhenAvailable(VARIANT_TRUE);
+        BSTR noLimit = SysAllocString(L"PT0S");
+        if (noLimit != nullptr) {
+            settings->put_ExecutionTimeLimit(noLimit);
+            SysFreeString(noLimit);
+        }
+        settings->Release();
+    }
+
+    ITriggerCollection* triggers = nullptr;
+    hr = taskDef->get_Triggers(&triggers);
+    if (SUCCEEDED(hr) && triggers != nullptr) {
+        ITrigger* trigger = nullptr;
+        hr = triggers->Create(TASK_TRIGGER_LOGON, &trigger);
+        if (SUCCEEDED(hr) && trigger != nullptr) {
+            ILogonTrigger* logonTrigger = nullptr;
+            if (SUCCEEDED(trigger->QueryInterface(IID_ILogonTrigger, reinterpret_cast<void**>(&logonTrigger))) &&
+                logonTrigger != nullptr) {
+                wchar_t userName[256]{};
+                DWORD userLen = static_cast<DWORD>(sizeof(userName) / sizeof(userName[0]));
+                if (GetUserNameW(userName, &userLen)) {
+                    BSTR userBstr = SysAllocString(userName);
+                    if (userBstr != nullptr) {
+                        logonTrigger->put_UserId(userBstr);
+                        SysFreeString(userBstr);
+                    }
+                }
+                logonTrigger->Release();
+            }
+            trigger->Release();
+        }
+        triggers->Release();
+    }
+    if (FAILED(hr)) {
+        taskDef->Release();
+        SysFreeString(taskName);
+        return HresultToWin32(hr);
+    }
+
+    IActionCollection* actions = nullptr;
+    hr = taskDef->get_Actions(&actions);
+    if (SUCCEEDED(hr) && actions != nullptr) {
+        IAction* action = nullptr;
+        hr = actions->Create(TASK_ACTION_EXEC, &action);
+        if (SUCCEEDED(hr) && action != nullptr) {
+            IExecAction* execAction = nullptr;
+            hr = action->QueryInterface(IID_IExecAction, reinterpret_cast<void**>(&execAction));
+            if (SUCCEEDED(hr) && execAction != nullptr) {
+                BSTR exeBstr = SysAllocString(executable);
+                if (exeBstr != nullptr) {
+                    hr = execAction->put_Path(exeBstr);
+                    SysFreeString(exeBstr);
+                } else {
+                    hr = E_OUTOFMEMORY;
+                }
+                execAction->Release();
+            }
+            action->Release();
+        }
+        actions->Release();
+    }
+    if (FAILED(hr)) {
+        taskDef->Release();
+        SysFreeString(taskName);
+        return HresultToWin32(hr);
+    }
+
+    VARIANT empty;
+    VariantInit(&empty);
+    IRegisteredTask* registeredTask = nullptr;
+    hr = scheduler.RootFolder()->RegisterTaskDefinition(
+        taskName,
+        taskDef,
+        TASK_CREATE_OR_UPDATE,
+        empty,
+        empty,
+        TASK_LOGON_INTERACTIVE_TOKEN,
+        empty,
+        &registeredTask);
+    if (registeredTask != nullptr) registeredTask->Release();
+    taskDef->Release();
+    SysFreeString(taskName);
+    return FAILED(hr) ? HresultToWin32(hr) : ERROR_SUCCESS;
 }
 
 void ShowStartupError(DWORD error) {
