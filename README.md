@@ -1,6 +1,6 @@
 # Lenovo Power Tools
 
-A small Windows tray app for switching your Lenovo laptop's charging mode.
+A small Windows tray app for switching your Lenovo laptop's charging and thermal modes.
 
 ## Download
 
@@ -25,7 +25,11 @@ matches Lenovo Vantage, and stop using the app if they disagree.
 - Choose **Normal charging**, **Rapid charging**, or **Conservation mode** from
   the tray icon's right-click menu.
 - Rapid charging is disabled while Conservation mode is on.
-- Remembers your last selected mode and reapplies it when the app starts.
+- Choose **Quiet**, **Balance**, or **Performance** thermal mode from the same
+  menu on systems that expose Lenovo's GameZone WMI interface. Performance mode
+  requires the AC adapter. This app requires administrator access and displays
+  a Windows UAC prompt every time it starts; availability varies by model.
+- Remembers your last selected charging mode and reapplies it when the app starts.
 - **Start on boot** adds or removes a startup entry for your Windows account.
 - Recreates its tray icon if Explorer restarts.
 
@@ -45,15 +49,18 @@ is not guaranteed.
    `C:\Program Files\Lenovo Power Tools`. Windows may ask for permission to
    copy files into Program Files. Keeping the app there helps avoid deleting it
    accidentally.
-2. Run `LenovoPowerTools.exe`. Find its battery icon in the taskbar corner; if
-   it is hidden, select the **^** arrow.
-3. Right-click the icon and choose a charging mode.
+2. Run `LenovoPowerTools.exe` and approve the Windows UAC prompt. Find its
+   battery icon in the taskbar corner; if it is hidden, select the **^** arrow.
+3. Right-click the icon and choose a charging mode or thermal mode (**Quiet**,
+   **Balance**, or **Performance**).
 4. To start the app automatically when you sign in, check **Start on boot** in
-   the menu. Uncheck it to turn this off. This setting is per Windows account
-   and does not require administrator rights.
+   the menu. Windows will show a UAC prompt when the app starts at sign-in;
+   the app will not start if you decline it. Uncheck **Start on boot** to turn
+   this off.
 
 If you move the app after enabling startup, uncheck and recheck **Start on boot**
 from its new location so Windows starts the correct copy. Turn it off before
-removing the app. Running the app does not require administrator rights.
+removing the app. Thermal controls use Lenovo's undocumented GameZone WMI
+interface and may not be available on every model.
 Lenovo's charging-control driver must be installed for charging modes to be
 available.
